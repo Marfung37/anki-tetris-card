@@ -133,9 +133,6 @@ export class TetrisQuiz extends TetrisGame {
   // index of target fumen currently being used
   currentTargetIndex: number;
 
-  // frequency map of pieces in target fumen
-  private correctBuild: Uint8Array;
-  private buildLength: number;
   private targetsPopulated: boolean;
 
   private parsedGeneralPattern: ParsedPattern | null;
@@ -168,8 +165,6 @@ export class TetrisQuiz extends TetrisGame {
 
     this.pendingEvents = [];
 
-    this.correctBuild = new Uint8Array(128).fill(0);
-    this.buildLength = -1;
     if (this.initialFumen !== null) this.board.fromFumen(this.initialFumen);
   }
 
@@ -223,8 +218,6 @@ export class TetrisQuiz extends TetrisGame {
   private getNextTarget() {
     // clear from last time this is ran
     this.validTargetFumens = [];
-    this.correctBuild.fill(0);
-    this.buildLength = -1;
 
     const fumens = fumenSplit(this.targetFumens[this.currentTargetIndex]);
 
@@ -241,14 +234,6 @@ export class TetrisQuiz extends TetrisGame {
         const gluedFumen = glueFumen(fumen, { order: queue, hold: 1, srs180: true }) as Fumen[];
         if (gluedFumen.length > 0) {
           this.validTargetFumens.push(fumen);
-          if (this.buildLength == -1) {
-            const pages = decodeWrapper(gluedFumen[0]);
-            this.buildLength = pages.length;
-            for (const page of pages) {
-              const index = page.operation!.type.charCodeAt(0);
-              this.correctBuild[index]++;
-            }
-          }
         }
       }
     }
@@ -277,57 +262,41 @@ export class TetrisQuiz extends TetrisGame {
 
     const outOfPieces = !this.getNextPiece(false);
 
-    if (this.pieceCount == this.buildLength) {
-      const pages = [];
-      const currentBuild = new Uint8Array(128).fill(0);
+    const pages = [];
 
-      for (const operation of this.operations.slice(
-        this.totalPieceCount - this.pieceCount,
-        this.totalPieceCount
-      )) {
-        const piece = PieceEnum[operation.type];
-        pages.push({
-          operation: {
-            ...operation,
-            type: piece,
-            rotation: Rotation[operation.rotation]
-          } as Operation
-        } as { field?: Field; operation: Operation });
-        currentBuild[piece.charCodeAt(0)]++;
-      }
+    for (const operation of this.operations.slice(
+      this.totalPieceCount - this.pieceCount,
+      this.totalPieceCount
+    )) {
+      const piece = PieceEnum[operation.type];
+      pages.push({
+        operation: {
+          ...operation,
+          type: piece,
+          rotation: Rotation[operation.rotation]
+        } as Operation
+      } as { field?: Field; operation: Operation });
+    }
 
-      // check if correct pieces used
-      let correctPieces: boolean = true;
-      for (const piece of BAG) {
-        const index = piece.charCodeAt(0);
-        if (currentBuild[index] != this.correctBuild[index]) {
-          correctPieces = false;
-          break;
-        }
-      }
+    if (this.initialFumen !== null) pages[0].field = decodeWrapper(this.initialFumen)[0].field;
+    const fumen = unglueFumen(encoder.encode(pages)) as Fumen;
 
-      if (correctPieces) {
-        if (this.initialFumen !== null) pages[0].field = decodeWrapper(this.initialFumen)[0].field;
-        const fumen = unglueFumen(encoder.encode(pages)) as Fumen;
+    let congruent: boolean = false;
+    for (const validFumen of this.validTargetFumens) {
+      congruent ||= fumen == validFumen;
+    }
 
-        let congruent: boolean = false;
-        for (const validFumen of this.validTargetFumens) {
-          congruent ||= fumen == validFumen;
-        }
-
-        // go to next target
-        if (congruent) {
-          this.currentTargetIndex++;
-          if (this.currentTargetIndex < this.targetFumens.length) {
-            this.getNextTarget();
-            if (!this.simulating) this.pendingEvents.push('next');
-          } else if (this.currentTargetIndex == this.targetFumens.length) {
-            // completed all steps in answer
-            this.answered = congruent;
-            this.runningTargetFumen = null;
-            if (!this.simulating) this.pendingEvents.push('correct');
-          }
-        }
+    // go to next target
+    if (congruent) {
+      this.currentTargetIndex++;
+      if (this.currentTargetIndex < this.targetFumens.length) {
+        this.getNextTarget();
+        if (!this.simulating) this.pendingEvents.push('next');
+      } else if (this.currentTargetIndex == this.targetFumens.length) {
+        // completed all steps in answer
+        this.answered = congruent;
+        this.runningTargetFumen = null;
+        if (!this.simulating) this.pendingEvents.push('correct');
       }
     }
 

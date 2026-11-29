@@ -2238,7 +2238,6 @@
   var import_tetris_fumen = __toESM(require_tetris_fumen(), 1);
 
   // src/lib/constants.ts
-  var BAG = "TILJSZO";
   var PCSIZE = 10;
   var BOARDHEIGHT = 20;
 
@@ -4136,9 +4135,6 @@ ${end}`);
       __publicField(this, "runningTargetFumen");
       // index of target fumen currently being used
       __publicField(this, "currentTargetIndex");
-      // frequency map of pieces in target fumen
-      __publicField(this, "correctBuild");
-      __publicField(this, "buildLength");
       __publicField(this, "targetsPopulated");
       __publicField(this, "parsedGeneralPattern");
       __publicField(this, "pendingEvents");
@@ -4155,8 +4151,6 @@ ${end}`);
         this.parsedGeneralPattern = parsePattern(bagEndedPattern);
       this.targetsPopulated = false;
       this.pendingEvents = [];
-      this.correctBuild = new Uint8Array(128).fill(0);
-      this.buildLength = -1;
       if (this.initialFumen !== null) this.board.fromFumen(this.initialFumen);
     }
     setInitial(fumen) {
@@ -4191,7 +4185,6 @@ ${end}`);
         if (queues === null) return null;
         queue = queues[index];
       }
-      console.log(queue, this.parsedGeneralPattern);
       if (this.parsedGeneralPattern === null) {
         return queue;
       }
@@ -4201,8 +4194,6 @@ ${end}`);
     // targetFumens[index] can contain multiple accepted final board states, find which ones are covered
     getNextTarget() {
       this.validTargetFumens = [];
-      this.correctBuild.fill(0);
-      this.buildLength = -1;
       const fumens = fumenSplit(this.targetFumens[this.currentTargetIndex]);
       if (fumens.length > 0) {
         const queue = this.currentQueue;
@@ -4213,14 +4204,6 @@ ${end}`);
           const gluedFumen = ge(fumen, { order: queue, hold: 1, srs180: true });
           if (gluedFumen.length > 0) {
             this.validTargetFumens.push(fumen);
-            if (this.buildLength == -1) {
-              const pages = decodeWrapper(gluedFumen[0]);
-              this.buildLength = pages.length;
-              for (const page of pages) {
-                const index = page.operation.type.charCodeAt(0);
-                this.correctBuild[index]++;
-              }
-            }
           }
         }
       }
@@ -4241,49 +4224,35 @@ ${end}`);
         this.runningTargetFumen = fumenClearLines(this.runningTargetFumen, lineclears);
       }
       const outOfPieces = !this.getNextPiece(false);
-      if (this.pieceCount == this.buildLength) {
-        const pages = [];
-        const currentBuild = new Uint8Array(128).fill(0);
-        for (const operation of this.operations.slice(
-          this.totalPieceCount - this.pieceCount,
-          this.totalPieceCount
-        )) {
-          const piece2 = PieceEnum[operation.type];
-          pages.push({
-            operation: {
-              ...operation,
-              type: piece2,
-              rotation: Rotation[operation.rotation]
-            }
-          });
-          currentBuild[piece2.charCodeAt(0)]++;
-        }
-        let correctPieces = true;
-        for (const piece2 of BAG) {
-          const index = piece2.charCodeAt(0);
-          if (currentBuild[index] != this.correctBuild[index]) {
-            correctPieces = false;
-            break;
+      const pages = [];
+      for (const operation of this.operations.slice(
+        this.totalPieceCount - this.pieceCount,
+        this.totalPieceCount
+      )) {
+        const piece2 = PieceEnum[operation.type];
+        pages.push({
+          operation: {
+            ...operation,
+            type: piece2,
+            rotation: Rotation[operation.rotation]
           }
-        }
-        if (correctPieces) {
-          if (this.initialFumen !== null) pages[0].field = decodeWrapper(this.initialFumen)[0].field;
-          const fumen = xe(import_tetris_fumen7.encoder.encode(pages));
-          let congruent = false;
-          for (const validFumen of this.validTargetFumens) {
-            congruent || (congruent = fumen == validFumen);
-          }
-          if (congruent) {
-            this.currentTargetIndex++;
-            if (this.currentTargetIndex < this.targetFumens.length) {
-              this.getNextTarget();
-              if (!this.simulating) this.pendingEvents.push("next");
-            } else if (this.currentTargetIndex == this.targetFumens.length) {
-              this.answered = congruent;
-              this.runningTargetFumen = null;
-              if (!this.simulating) this.pendingEvents.push("correct");
-            }
-          }
+        });
+      }
+      if (this.initialFumen !== null) pages[0].field = decodeWrapper(this.initialFumen)[0].field;
+      const fumen = xe(import_tetris_fumen7.encoder.encode(pages));
+      let congruent = false;
+      for (const validFumen of this.validTargetFumens) {
+        congruent || (congruent = fumen == validFumen);
+      }
+      if (congruent) {
+        this.currentTargetIndex++;
+        if (this.currentTargetIndex < this.targetFumens.length) {
+          this.getNextTarget();
+          if (!this.simulating) this.pendingEvents.push("next");
+        } else if (this.currentTargetIndex == this.targetFumens.length) {
+          this.answered = congruent;
+          this.runningTargetFumen = null;
+          if (!this.simulating) this.pendingEvents.push("correct");
         }
       }
       if (outOfPieces) {
